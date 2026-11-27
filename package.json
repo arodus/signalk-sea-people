@@ -1,0 +1,12 @@
+{
+  "name": "signalk-sea-people",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Record Signal K passages in the SeaPeople logbook",
+  "scripts": {
+    "check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.8.1"
+  }
+}
