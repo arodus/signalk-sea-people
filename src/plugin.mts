@@ -1,3 +1,4 @@
+import { Cron } from "croner";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ type Server = TracksServer & {
   setPluginError(message: string): void;
 };
 type Config = Partial<DetectionOptions & Omit<SyncOptions, "automatic">> & {
+  uploadCron?: string;
   apiKey?: string;
   mode?: TrackingMode;
 };
@@ -42,8 +44,8 @@ const defaults = {
   departureSeconds: 60,
   arrivalSeconds: 600,
   stateMaxAgeSeconds: 900,
-  uploadSeconds: 60,
 };
+const defaultUploadCron = "*/10 * * * *";
 function duration(title: string, seconds: number, minimum = 0) {
   return { title, type: "integer", default: seconds, minimum, maximum: 86400 };
 }
@@ -112,11 +114,12 @@ export default function plugin(
           defaults.stateMaxAgeSeconds,
           1,
         ),
-        uploadSeconds: duration(
-          "Synchronization interval (seconds)",
-          defaults.uploadSeconds,
-          1,
-        ),
+        uploadCron: {
+          type: "string",
+          title: "Synchronization schedule (cron)",
+          description: "Server local time. The default runs every 10 minutes.",
+          default: defaultUploadCron,
+        },
       },
     },
     registerWithRouter(router: Router) {
@@ -160,8 +163,7 @@ export default function plugin(
       const options = { ...defaults };
       for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
         const value = config[key] ?? defaults[key];
-        const minimum =
-          key === "stateMaxAgeSeconds" || key === "uploadSeconds" ? 1 : 0;
+        const minimum = key === "stateMaxAgeSeconds" ? 1 : 0;
         if (!Number.isInteger(value) || value < minimum || value > 86400)
           return app.setPluginError("Invalid setting: " + key);
         options[key] = value;
@@ -177,6 +179,21 @@ export default function plugin(
         return app.setPluginError(
           "Invalid tracking mode or visibility setting",
         );
+      const uploadCron = config.uploadCron ?? defaultUploadCron;
+      let schedule: Cron;
+      try {
+        if (
+          typeof uploadCron !== "string" ||
+          ![5, 6].includes(uploadCron.trim().split(/\s+/).length)
+        )
+          throw new Error();
+        schedule = new Cron(uploadCron.trim(), { paused: true });
+        if (!schedule.nextRun()) throw new Error();
+      } catch {
+        return app.setPluginError(
+          "Invalid synchronization schedule: enter a five- or six-field cron expression",
+        );
+      }
       const directory = app.getDataDirPath();
       mkdirSync(directory, { recursive: true });
       const queue = new PassageQueue(join(directory, "passages.sqlite"));
@@ -284,6 +301,7 @@ export default function plugin(
             liveVisibility,
             savedVisibility,
           },
+          schedule,
           controller,
           (message, error) => {
             sync = message;

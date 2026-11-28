@@ -1,3 +1,4 @@
+import type { Cron } from "croner";
 import {
   seaPeopleClient,
   SeaPeopleError,
@@ -9,7 +10,6 @@ import type { ReadTrack } from "./tracks.mts";
 import { replayWorker } from "./replay.mts";
 
 export type SyncOptions = {
-  uploadSeconds: number;
   savedVisibility: SavedVisibility;
   liveVisibility: LiveVisibility | "preserve";
   automatic: boolean;
@@ -20,6 +20,7 @@ export function synchronize(
   token: string,
   readTrack: ReadTrack,
   options: SyncOptions,
+  cron: Cron,
   controller: AbortController,
   report: (message: string, error: boolean) => void,
   refreshBinding: () => void,
@@ -36,9 +37,9 @@ export function synchronize(
   let timer: ReturnType<typeof setTimeout>;
   let inFlight: Promise<void> | undefined;
   let failures = 0;
-  const interval = options.uploadSeconds * 1000;
+
   async function run() {
-    let delay = interval;
+    let delay = 0;
     try {
       const remaining = queue.retryAt(local.key) - Date.now();
       if (remaining > 0) {
@@ -105,8 +106,7 @@ export function synchronize(
       const retryAfter =
         error instanceof SeaPeopleError ? (error.retryAfterMs ?? 0) : 0;
       delay = Math.max(
-        interval,
-        Math.min(900_000, interval * 2 ** Math.min(failures++, 10)),
+        Math.min(900_000, 1000 * 2 ** Math.min(failures++, 10)),
         retryAfter,
       );
       if (error instanceof SeaPeopleError && error.status === 429) {
@@ -118,9 +118,12 @@ export function synchronize(
       // Do not echo transport error bodies, server URLs or credentials.
       const message =
         error instanceof Error ? error.message : "Synchronization failed";
-      report(message + " (retry in " + Math.ceil(delay / 1000) + "s)", true);
+      report(
+        message + " (retry on schedule after " + Math.ceil(delay / 1000) + "s)",
+        true,
+      );
     } finally {
-      if (!signal.aborted) schedule(delay);
+      if (!signal.aborted) scheduleNext(delay);
     }
   }
   function schedule(ms: number) {
@@ -135,7 +138,14 @@ export function synchronize(
       Math.min(ms, maximum),
     );
   }
-  schedule(0);
+  function scheduleNext(minimumDelay: number) {
+    const now = Date.now();
+    // Include a tick exactly at the end of a retry cooldown.
+    const next = cron.nextRun(new Date(now + Math.max(0, minimumDelay - 1)));
+    if (next) schedule(next.getTime() - now);
+    else report("Synchronization schedule has no future run", true);
+  }
+  scheduleNext(0);
   return () => {
     controller.abort();
     clearTimeout(timer);

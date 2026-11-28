@@ -30,7 +30,8 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
-    "@js-temporal/polyfill": "^0.5.1"
+    "@js-temporal/polyfill": "^0.5.1",
+    "croner": "10.0.1"
   },
   "author": "Sebastian Karasek",
   "repository": {
