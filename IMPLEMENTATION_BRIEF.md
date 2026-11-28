@@ -45,7 +45,7 @@ The updated stop endpoint supports:
 - `action`: `save` or `discard`
 - `visibility`: `private`, `following` or `everyone`
 
-Verify the exact updated request and response schemas.
+The supplied SeaPeople Tracking API 1.0.0 schema confirms that the default stop action is discard. Send an explicit save action. The success response contains only idle status, including when the account was already idle. Saving requires at least two stored points. A 409 `not_enough_points` leaves the track active.
 
 ### Signal K data mapping
 
@@ -231,12 +231,10 @@ This should allow monitoring through other Signal K applications, including Aler
 Investigate or clarify:
 
 1. Whether historical positions preceding `trackingSince` are accepted correctly.
-2. Whether the stop-and-save operation is idempotent.
-3. Whether saving returns a unique trip ID.
-4. Whether completed trips can be queried or reconciled after an ambiguous save response.
-5. Whether minimum trip duration or distance requirements exist.
-6. Whether remote completion can be distinguished from discarding a session.
-7. Whether timestamp deduplication remains reliable after track simplification.
+2. Whether the service enforces duration or distance requirements beyond the documented two-point minimum.
+3. Whether timestamp deduplication remains reliable after track simplification.
+
+The supplied API exposes neither a trip ID in the stop response nor a logbook query. When an associated session becomes idle, its status cannot distinguish a saved trip from a discarded one. Resolve an uncertain save in the app before retiring the local passage.
 
 Do not make undocumented assumptions that could result in lost or duplicated trips.
 
