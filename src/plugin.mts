@@ -77,7 +77,12 @@ export default function plugin(
     name: "Signal K SeaPeople",
     description:
       "Record sailing passages and sync their tracks to the SeaPeople logbook.",
-    uiSchema: { apiKey: { "ui:widget": "password" } },
+    uiSchema: {
+      apiKey: { "ui:widget": "password" },
+      mode: { "ui:widget": "select" },
+      savedVisibility: { "ui:widget": "select" },
+      liveVisibility: { "ui:widget": "select" },
+    },
     schema: {
       type: "object",
       required: ["apiKey"],
