@@ -133,11 +133,14 @@ test("plugin reload preserves the active passage and isolates a changed credenti
   p.stop();
   assert.ok(statuses.includes("Recording passage boundaries"));
   const q = new PassageQueue(join(directory, "passages.sqlite"));
-  t.after(() => q.close());
-  assert.equal(q.latest(principal(first))?.id, q.next(principal(first))?.id);
-  assert.equal(q.next(principal(first))?.arrival, (now + 10) * 1000);
-  assert.equal(q.next(principal(second))?.departure, (now + 20) * 1000);
-  assert.equal(q.next(principal(second))?.arrival, null);
+  try {
+    assert.equal(q.latest(principal(first))?.id, q.next(principal(first))?.id);
+    assert.equal(q.next(principal(first))?.arrival, (now + 10) * 1000);
+    assert.equal(q.next(principal(second))?.departure, (now + 20) * 1000);
+    assert.equal(q.next(principal(second))?.arrival, null);
+  } finally {
+    q.close();
+  }
 });
 
 test("dismissing a mobile-ended passage waits for a confirmed arrival before tracking again", (t) => {

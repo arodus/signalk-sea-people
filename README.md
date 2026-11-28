@@ -5,9 +5,11 @@ Send your boat’s recorded track to SeaPeople while underway and save each pass
 ## Install the development build
 
 1. Use Node.js 22.13 or newer. In this checkout, run `npm ci` and `npm pack`.
-2. In your Signal K configuration directory, run `npm install /absolute/path/to/signalk-sea-people-0.0.0.tgz`. Restart Signal K.
+2. In your Signal K configuration directory, run `npm install /absolute/path/to/signalk-sea-people-0.1.0.tgz`. Restart Signal K.
 3. Install and enable `@signalk/tracks-plugin` to retain timestamped own-vessel positions. Set the recorder’s sampling and retention periods to cover the passages you expect to sync. For automatic mode, supply `navigation.state` from a source such as `signalk-autostate`.
 4. Enable **Signal K SeaPeople** in plugin configuration and enter a personal SeaPeople API key from an account with API tracking enabled. Enabling the plugin with a valid key allows it to start sessions, update the account’s location, and save trips according to the configured mode.
+
+![SeaPeople tracking settings in Signal K](./docs/screenshots/configuration.png)
 
 ## Tracking modes
 

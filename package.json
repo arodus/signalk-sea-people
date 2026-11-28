@@ -1,13 +1,13 @@
 {
   "name": "signalk-sea-people",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Record Signal K passages in the SeaPeople logbook",
   "scripts": {
-    "check": "prettier --check . && npm run build && npm test",
-    "test": "node --experimental-strip-types --test test/*.test.mts",
+    "check": "npm run format:check && npm run build && npm test",
+    "test": "node --experimental-strip-types --test \"test/*.test.mts\"",
     "build": "tsc -p tsconfig.json",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@types/node": "22.20.5",
@@ -18,15 +18,35 @@
   "files": [
     "dist",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "docs/screenshots/configuration.png"
   ],
   "keywords": [
-    "signalk-node-server-plugin"
+    "signalk-node-server-plugin",
+    "signalk-category-cloud"
   ],
   "engines": {
     "node": ">=22.13.0"
   },
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1"
+  },
+  "author": "Sebastian Karasek",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arodus/signalk-sea-people.git"
+  },
+  "homepage": "https://github.com/arodus/signalk-sea-people#readme",
+  "bugs": {
+    "url": "https://github.com/arodus/signalk-sea-people/issues"
+  },
+  "signalk": {
+    "displayName": "Signal K SeaPeople",
+    "requires": [
+      "@signalk/tracks-plugin"
+    ],
+    "screenshots": [
+      "./docs/screenshots/configuration.png"
+    ]
   }
 }

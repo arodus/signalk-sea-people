@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-- Added live uploads, ordered passage replay, private logbook saves, manual and continuous modes, and recovery for uncertain remote operations.
-- Added an installable development plugin that records automatic passage boundaries and resumes tracking after restart.
-- Added the implementation brief, contributor guidelines and repository checks.
+- Track passages automatically from Signal K navigation state or use continuous and manual tracking.
+- Upload timestamped positions from Signal K Tracks and save completed passages privately by default.
+- Resume queued passages after a restart or connection loss. Pause for review when a SeaPeople session changes ownership or a save cannot be confirmed.

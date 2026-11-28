@@ -206,8 +206,10 @@ function fixture(t: TestContext) {
     instance.stop();
     assert.equal(listener, undefined);
   }
-  t.after(() => {
+  t.after(async () => {
     instance.stop();
+    // An in-flight sync closes its SQLite handle after cancellation settles.
+    await setImmediate();
     rmSync(directory, { recursive: true, force: true });
   });
   function state(value: string) {
