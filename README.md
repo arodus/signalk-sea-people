@@ -24,9 +24,11 @@ Send your boat’s recorded track to SeaPeople while underway and save each pass
 | Departure confirmation       | 60 seconds                |
 | Arrival confirmation         | 10 minutes                |
 | Maximum navigation state age | 15 minutes                |
-| Synchronization interval     | 60 seconds                |
+| Synchronization schedule     | `*/10 * * * *`            |
 | Saved trip visibility        | Private                   |
 | Live location visibility     | Preserve existing setting |
+
+Synchronization runs on the next matching cron tick in the Signal K server’s local time. Use five fields (minute through weekday) or add a leading seconds field. Existing installations using the old seconds interval switch to the ten-minute default until a cron schedule is set. Local track recording continues between sync attempts.
 
 Boundaries use the effective time reported by the state source. During arrival confirmation the uploader stops at the candidate arrival time. If the source backdates an arrival, the saved SeaPeople trip includes any positions already uploaded before that report arrived.
 

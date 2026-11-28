@@ -160,7 +160,7 @@ function fixture(t: TestContext) {
     apiKey: token,
     departureSeconds: 0,
     arrivalSeconds: 0,
-    uploadSeconds: 1,
+    uploadCron: "* * * * * *",
   };
   type Router = Parameters<typeof instance.registerWithRouter>[0];
   type Route = Parameters<Router["post"]>[1];
@@ -396,4 +396,22 @@ test("rate limiting survives restart and retries the original positions after Re
   await f.until(() => f.uploads.length > 0);
   assert.ok(f.uploadAttempts[1] - f.uploadAttempts[0] >= 90_000);
   assert.deepEqual(f.uploads.flat(), [first, second]);
+});
+
+test("the default sync schedule waits for the next ten-minute boundary", async (t) => {
+  const f = fixture(t);
+  await f.advance(570);
+  f.start({ uploadCron: undefined });
+  await f.advance(29);
+  assert.deepEqual(f.requests, []);
+  await f.advance();
+  assert.ok(f.requests.includes("GET /api/v1/me"));
+});
+
+test("invalid sync schedules report a configuration error", async (t) => {
+  const f = fixture(t);
+  f.start({ uploadCron: "invalid" });
+  assert.match(f.errors.at(-1) ?? "", /Invalid synchronization schedule/);
+  await f.advance();
+  assert.deepEqual(f.requests, []);
 });
