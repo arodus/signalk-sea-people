@@ -19,6 +19,7 @@
     "dist",
     "README.md",
     "CHANGELOG.md",
+    "docs/seapeople-icon.png",
     "docs/screenshots/configuration.png"
   ],
   "keywords": [
@@ -42,11 +43,13 @@
   },
   "signalk": {
     "displayName": "Signal K SeaPeople",
+    "appIcon": "./docs/seapeople-icon.png",
     "requires": [
       "@signalk/tracks-plugin"
     ],
     "screenshots": [
       "./docs/screenshots/configuration.png"
     ]
-  }
+  },
+  "license": "MIT"
 }

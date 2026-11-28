@@ -70,3 +70,9 @@ node --experimental-strip-types scripts/historical-replay.mts ./historical-test.
 ```
 
 In the mobile app, check for two separate trips dated yesterday UTC, starting at 08:00 and 14:00, each lasting two minutes. The first track runs east at latitude 15°, the second at 15.05°. Compare the app’s displayed times in its local timezone. Reuse the same database after interruption to preserve progress. An uncertain start or save pauses replay for review.
+
+## License
+
+The plugin code is available under the [MIT License](LICENSE).
+
+The SeaPeople app icon is © SeaPeople, Inc. The MIT license applies only to the plugin code. Icon source: [SeaPeople on Google Play](https://play.google.com/store/apps/details?id=com.seapeopleapp.seapeople).
