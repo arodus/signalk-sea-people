@@ -108,7 +108,7 @@ Persist individual passages, their positions, synchronization progress and lifec
 - Device shutdowns.
 - Multiple passages completed while offline.
 
-Investigate reusing `@signalk/tracks-plugin`, as the Noforeignland plugin does, before implementing separate position storage.
+Use `@signalk/tracks-plugin` as the position source for passage replay. Historical replay uses the timestamped positions retained after simplification.
 
 Use separate persistent storage for passage boundaries, remote session association and synchronization state where necessary.
 

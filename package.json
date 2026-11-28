@@ -4,7 +4,8 @@
   "private": true,
   "description": "Record Signal K passages in the SeaPeople logbook",
   "scripts": {
-    "check": "prettier --check ."
+    "check": "prettier --check . && npm test",
+    "test": "node --experimental-strip-types --test test/*.test.mts"
   },
   "devDependencies": {
     "prettier": "3.8.1"
