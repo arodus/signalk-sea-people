@@ -4,9 +4,39 @@ Use the package name `signalk-sea-people`. Read [the implementation brief](IMPLE
 
 ## Development workflow
 
-- Check the current branch and working tree before editing. Keep changes focused and preserve unrelated work.
-- Use descriptive branch names such as `feature/passage-detection` or `fix/resume-upload`. Write commit and PR titles that describe the actual change.
 - Run `npm ci` and `npm run check` before handing off changes. Add mocked API tests as tracking behavior is introduced.
+
+## Branches, commits, and pull requests
+
+Apply these rules whether you use local Git, `gh`, or the GitHub API.
+
+- Before editing, check the repository root, current branch, working-tree changes,
+  and any existing branch or PR for the task. Continue existing work on its branch.
+  For new work, create a focused branch from the intended base before editing.
+  If the checkout contains unrelated work, use a separate worktree.
+- Name new branches `<purpose>/<short-kebab-case-description>`. An issue number
+  is optional, for example `fix/resume-upload`. Use an exact branch name
+  supplied by the user as given. Assistant-branded prefixes such as `codex/`
+  and `agent/` require an explicit request.
+- Choose the branch prefix by purpose:
+  - `feature/` for new functionality and `fix/` for bug fixes.
+  - `refactor/`, `docs/`, `test/`, or `perf/` for changes of that kind.
+  - `ci/` for workflows, `build/` for packaging, and `chore/` for maintenance.
+  - `release/` for release preparation and `hotfix/` for explicitly urgent
+    production fixes.
+- Use Conventional Commit titles: `type: summary` or `type(scope): summary`.
+  Use `feat:` for a `feature/` branch. For example, a fix on
+  `fix/passage-upload` could use the commit title
+  `fix: resume passage uploads after reconnect`.
+- Give issues and PRs Conventional Commit titles with a nonempty summary.
+  GitHub applies the Signal K type label from the title (for example,
+  `feat:` → `feature`, `fix:` → `fix`, and `docs:` → `doc`).
+- Before committing or pushing, verify the target branch and review the diff
+  against the intended base. Include only changes that belong to the task.
+- Open ready-for-review PRs by default. Use a draft only when requested.
+  Describe what changed, why, which checks passed, and which could not run.
+  Merging, rewriting published history, deleting branches, releasing, and
+  deploying each require authorization.
 
 ## Implementation guidelines
 
