@@ -46,11 +46,29 @@ const defaults = {
   stateMaxAgeSeconds: 900,
 };
 const defaultUploadCron = "*/10 * * * *";
-function duration(title: string, seconds: number, minimum = 0) {
-  return { title, type: "integer", default: seconds, minimum, maximum: 86400 };
+function duration(
+  title: string,
+  description: string,
+  seconds: number,
+  minimum = 0,
+) {
+  return {
+    title,
+    description,
+    type: "integer",
+    default: seconds,
+    minimum,
+    maximum: 86400,
+  };
 }
-function choice(title: string, values: string[]) {
-  return { title, type: "string", enum: values, default: values[0] };
+function choice(title: string, description: string, values: string[]) {
+  return {
+    title,
+    description,
+    type: "string",
+    enum: values,
+    default: values[0],
+  };
 }
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operation failed";
@@ -89,35 +107,49 @@ export default function plugin(
       type: "object",
       required: ["apiKey"],
       properties: {
-        apiKey: { type: "string", title: "SeaPeople API key", writeOnly: true },
-        mode: choice("Tracking mode", ["automatic", "continuous", "manual"]),
-        savedVisibility: choice("Saved trip visibility", [
-          "private",
-          "following",
-          "everyone",
-        ]),
-        liveVisibility: choice("Live location visibility at departure", [
-          "preserve",
-          "live",
-          "hidden",
-        ]),
+        apiKey: {
+          type: "string",
+          title: "Personal SeaPeople API key",
+          description:
+            "Enter the key starting with spk_ from your SeaPeople account. API tracking must be enabled for the account. This key allows the plugin to upload positions and save trips.",
+          writeOnly: true,
+        },
+        mode: choice(
+          "How passages start and finish",
+          "automatic: follow navigation.state to start when sailing or motoring and save after anchoring or mooring. continuous: keep one passage open until explicitly ended. manual: start and finish passages through the plugin's control API (see README).",
+          ["automatic", "continuous", "manual"],
+        ),
+        savedVisibility: choice(
+          "Who can see saved trips",
+          "Visibility applied when the plugin saves a trip: private, following, or everyone. Private trips can be edited and shared later in SeaPeople. Live location sharing is configured separately below.",
+          ["private", "following", "everyone"],
+        ),
+        liveVisibility: choice(
+          "Live location sharing when a session starts",
+          "preserve: keep your existing SeaPeople sharing setting. live: enable live location sharing. hidden: hide your live location. Applied when the plugin starts a new SeaPeople session; saved-trip visibility is separate.",
+          ["preserve", "live", "hidden"],
+        ),
         departureSeconds: duration(
-          "Departure confirmation (seconds)",
+          "Wait before confirming departure (seconds)",
+          "Automatic mode only. Sailing or motoring must persist for this long before a passage starts. The passage includes the confirmation period. Default: 60 seconds (1 minute). Set to 0 for immediate confirmation.",
           defaults.departureSeconds,
         ),
         arrivalSeconds: duration(
-          "Arrival confirmation (seconds)",
+          "Wait before confirming arrival (seconds)",
+          "Automatic mode only. Anchored or moored must persist for this long before the passage ends. The trip is saved after its pending positions are uploaded. Default: 600 seconds (10 minutes). Set to 0 for immediate confirmation.",
           defaults.arrivalSeconds,
         ),
         stateMaxAgeSeconds: duration(
-          "Maximum navigation state age (seconds)",
+          "Ignore navigation state older than (seconds)",
+          "Automatic mode only. If the latest navigation.state update is older than this, wait for fresh data and keep any open passage intact. Default: 900 seconds (15 minutes). This is not a GPS position age limit.",
           defaults.stateMaxAgeSeconds,
           1,
         ),
         uploadCron: {
           type: "string",
-          title: "Synchronization schedule (cron)",
-          description: "Server local time. The default runs every 10 minutes.",
+          title: "When to sync tracks to SeaPeople (cron schedule)",
+          description:
+            "Uses the Signal K server's local time. Default: */10 * * * * (every 10 minutes); */5 * * * * runs every 5 minutes. Use five fields: minute, hour, day of month, month, weekday; optionally add seconds first. Local recording continues between syncs.",
           default: defaultUploadCron,
         },
       },

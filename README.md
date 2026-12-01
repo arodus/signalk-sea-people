@@ -9,7 +9,9 @@ Send your boat’s recorded track to SeaPeople while underway and save each pass
 3. Install and enable `@signalk/tracks-plugin` to retain timestamped own-vessel positions. Set the recorder’s sampling and retention periods to cover the passages you expect to sync. For automatic mode, supply `navigation.state` from a source such as `signalk-autostate`.
 4. Enable **Signal K SeaPeople** in plugin configuration and enter a personal SeaPeople API key from an account with API tracking enabled. Enabling the plugin with a valid key allows it to start sessions, update the account’s location, and save trips according to the configured mode.
 
-![SeaPeople tracking settings in Signal K](./docs/screenshots/configuration.png)
+Each setting includes a descriptive label and inline help for tracking modes, privacy, confirmation delays, and the sync schedule.
+
+![SeaPeople settings preview rendered with the Signal K configuration form](./docs/screenshots/configuration.png)
 
 ## Tracking modes
 
