@@ -1,44 +1,94 @@
 # Signal K SeaPeople
 
-Send your boat’s recorded track to SeaPeople while underway and save each passage to your logbook on arrival. The default mode follows `navigation.state`. It saves trips privately and preserves the existing live location setting.
+Automatically record your sailing passages in [SeaPeople](https://seapeopleapp.com/) using your boat's Signal K position history. Start tracking when you leave, keep the same passage while sailing or motoring, and save it to your SeaPeople logbook after arrival.
 
-## Install the development build
+Trips are saved **privately by default**. You can add a title, photos and other details, then publish them from the SeaPeople app.
 
-1. Use Node.js 22.13 or newer. In this checkout, run `npm ci` and `npm pack`.
-2. In your Signal K configuration directory, run `npm install /absolute/path/to/signalk-sea-people-0.1.0.tgz`. Restart Signal K.
-3. Install and enable `@signalk/tracks-plugin` to retain timestamped own-vessel positions. Set the recorder’s sampling and retention periods to cover the passages you expect to sync. For automatic mode, supply `navigation.state` from a source such as `signalk-autostate`.
-4. Enable **Signal K SeaPeople** in plugin configuration and enter a personal SeaPeople API key from an account with API tracking enabled. Enabling the plugin with a valid key allows it to start sessions, update the account’s location, and save trips according to the configured mode.
+## What you need
 
-Each setting includes a descriptive label and inline help for tracking modes, privacy, confirmation delays, and the sync schedule.
+- **SeaPeople Plus and a personal API key** starting with `spk_`. Free SeaPeople accounts do not include API tracking. Patron and certain partner plans also qualify; see the [SeaPeople API requirements](https://dashboard.seapeopleapp.com/api/v1/openapi.json).
+- A Signal K server running **Node.js 22.13 or newer**.
+- **Signal K Tracks** (`@signalk/tracks-plugin`), installed and recording timestamped positions for your own vessel. Keep enough history to cover your longest passage and expected internet outages.
+- For automatic tracking, a source of **`navigation.state`**, such as `signalk-autostate`.
+- An internet connection when sending positions to SeaPeople. Signal K Tracks must keep recording locally during an outage.
 
-![SeaPeople settings preview rendered with the Signal K configuration form](./docs/screenshots/configuration.png)
+The API key determines whose SeaPeople account receives the trips. Use a key belonging to the account where you want to keep your logbook.
+
+## Installation and setup
+
+App Store installation becomes available with the first published npm release.
+
+1. In Signal K Admin UI, open **Appstore**, find **Signal K SeaPeople** (`signalk-sea-people`) and install it. Restart Signal K if prompted.
+2. Install and enable **Signal K Tracks**. Confirm that it is recording your vessel's position history, and choose a retention period long enough for offline passages.
+3. Open **Plugin Config → Signal K SeaPeople** and enter your personal SeaPeople API key.
+4. Choose **automatic** tracking and check that `navigation.state` changes correctly between sailing/motoring and anchored/moored. Choose manual or continuous mode if you do not have a navigation state source.
+5. Review **Who can see saved trips** and **Live location sharing when a session starts**. Leave saved trips private unless you want them published automatically. Live sharing is a separate setting; its default preserves your current SeaPeople preference.
+6. Enable the plugin and save the configuration. Account verification and synchronization begin on the next scheduled tick, every ten minutes by default.
+
+Each setting includes inline help. Enabling the plugin permits it to start tracking sessions, upload positions and save trips for the API key's account. Finish any existing phone or other-device tracking session before expecting the plugin to start a new one.
+
+![Signal K SeaPeople plugin settings](./docs/screenshots/configuration.png)
+
+## Your first passage
+
+With automatic tracking, sailing or motoring for one minute confirms departure. Anchoring or mooring for ten minutes confirms arrival. These confirmation periods are configurable. Changing from sailing to motoring keeps the same passage open; missing or stale navigation state does not end an open passage.
+
+After arrival, the plugin uploads the remaining positions and requests a save. In SeaPeople, open **your own profile → Logbook** to find the trip. A private save does not publish to the feed. Open the trip to edit its details and share it when ready. See [SeaPeople's guide to saving and posting trips](https://seapeopleapp.com/help-center/live-tracking-and-trip-posting).
+
+Saving is not immediate: starting a remote session, uploading a batch, and saving are separate synchronization steps. Each step waits for a scheduled tick. A queued passage can therefore take several ticks to appear in the logbook, even after the arrival confirmation period has elapsed.
 
 ## Tracking modes
 
-| Mode       | Behavior                                                                                                                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Automatic  | Sailing or motoring confirms a departure. Anchored or moored confirms an arrival. A change of propulsion keeps the same passage open. Drifting or stale state leaves an open passage intact. |
-| Continuous | Opens a passage when enabled and keeps it open across navigation states and restarts. After an explicit save or discard, use start to resume.                                                |
-| Manual     | Use start to open a passage, then save or discard to finish it.                                                                                                                              |
+| Mode       | Behavior                                                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automatic  | Follows `navigation.state`: sailing/motoring starts a passage; anchored/moored closes it after confirmation. Drifting or stale state preserves an open passage. |
+| Continuous | Opens a passage when enabled and keeps it open regardless of navigation state. After an explicit save or discard, use start to resume.                          |
+| Manual     | Starts and finishes passages only through explicit controls.                                                                                                    |
 
-| Setting                      | Default                   |
-| ---------------------------- | ------------------------- |
-| Departure confirmation       | 60 seconds                |
-| Arrival confirmation         | 10 minutes                |
-| Maximum navigation state age | 15 minutes                |
-| Synchronization schedule     | `*/10 * * * *`            |
-| Saved trip visibility        | Private                   |
-| Live location visibility     | Preserve existing setting |
+Manual and continuous controls use the [plugin routes below](#manual-controls-and-review); there is no separate control webapp.
 
-Synchronization runs on the next matching cron tick in the Signal K server’s local time. Use five fields (minute through weekday) or add a leading seconds field. Existing installations using the old seconds interval switch to the ten-minute default until a cron schedule is set. Local track recording continues between sync attempts.
+## Settings and privacy
 
-Boundaries use the effective time reported by the state source. During arrival confirmation the uploader stops at the candidate arrival time. If the source backdates an arrival, the saved SeaPeople trip includes any positions already uploaded before that report arrived.
+| Setting                      | Default                           |
+| ---------------------------- | --------------------------------- |
+| Departure confirmation       | 60 seconds                        |
+| Arrival confirmation         | 10 minutes                        |
+| Maximum navigation state age | 15 minutes                        |
+| Synchronization schedule     | `*/10 * * * *` (every 10 minutes) |
+| Saved trip visibility        | Private                           |
+| Live location visibility     | Preserve existing setting         |
 
-## Offline and restart behavior
+**Saved trips:** `private` keeps the save unpublished. The API's `following` setting shares with people you follow; `everyone` makes it public. Both non-private settings publish the saved trip. These are the SeaPeople API's visibility choices, separate from your live location setting.
 
-Signal K Tracks holds the positions. SQLite stores passage boundaries, account and key associations, and the timestamp of the last acknowledged batch. Local recording continues through internet outages. On reconnect, the plugin verifies the key, uploads each passage’s positions in chronological order, then saves the trip before starting the next. A reload leaves the remote session open. When another device owns it, synchronization waits.
+**Live location:** `preserve` leaves the account's existing preference unchanged. `live` or `hidden` applies that setting when the plugin starts a new session. Choosing private saved trips does not, by itself, hide your live location.
 
-The development build has been tested with a mocked SeaPeople API, including multiple completed offline passages. Whether SeaPeople preserves the intended logbook dates for points recorded before its remote session began still needs live verification. Retention and simplification in Tracks determine how much detail is available for replay. The plugin prefers the in-process Tracks provider and falls back to the local v1 endpoint on older installations. That fallback requires the Signal K server to allow the local read.
+**Schedule:** synchronization uses the Signal K server's local time. Cron expressions use five fields (minute, hour, day of month, month, weekday), optionally preceded by seconds. For example, `*/5 * * * *` runs every five minutes. Local track recording continues between synchronization attempts.
+
+Passage boundaries use the effective timestamps reported by the navigation state source. If that source backdates an arrival, positions already uploaded after that time remain part of the saved SeaPeople trip.
+
+## Offline operation and restarts
+
+Signal K Tracks retains the positions; the plugin stores passage boundaries and upload progress separately. On reconnect, passages are processed in order, and each save waits until that passage's pending positions have been processed. Restarting or disabling the plugin leaves any remote tracking session intact.
+
+Keep Signal K Tracks running and retain enough history for the entire backlog. Positions deleted by retention or removed by simplification cannot be recovered by this plugin. Back up the Signal K settings directory and any separately configured Tracks storage before moving to another server.
+
+**Historical replay limitation:** the dates and track details SeaPeople assigns to positions recorded before the remote session started still need live verification. Check offline passages in the app rather than assuming their dates and geometry are correct.
+
+If another device owns the active SeaPeople session, the plugin waits. It does not take over that session. An uncertain save or a session ended through the mobile app pauses the affected passage for review.
+
+## Troubleshooting
+
+| What you see                            | What to check                                                                                                                            |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| No trip in the feed                     | Private saves are unpublished. Check the API key owner's profile logbook.                                                                |
+| No trip in the logbook yet              | Check the plugin's recording/sync status, arrival confirmation, and next scheduled synchronization. A backlog can require several ticks. |
+| Waiting for navigation state            | Check that `navigation.state` is present, current, and supplied by a working state source.                                               |
+| Waiting for an active SeaPeople session | Finish the existing session in SeaPeople. The plugin will not take it over.                                                              |
+| `401 invalid_api_key`                   | Check the key and replace it if revoked. Keep it out of issue reports and screenshots.                                                   |
+| `403 feature_unavailable`               | Check that the key owner's Plus or other eligible subscription is active.                                                                |
+| `429 rate_limited`                      | Wait for the retry time. The plugin preserves the cooldown across restarts.                                                              |
+| Passage requires review                 | Check the logbook and active session in the app before using dismiss. Dismiss does not save or repair a remote trip.                     |
+| Fewer than two points                   | Check Tracks recording and retention. SeaPeople also filters positions; a save needs at least two points retained by SeaPeople.          |
 
 ## Manual controls and review
 
@@ -79,25 +129,6 @@ idle response, not independent proof of a logbook entry; check the app if a trip
 missing. Logs exclude API keys, account/key identifiers, coordinates, request and
 response bodies, and arbitrary external error text. Unknown local failures are
 reported with operation context and omitted error details.
-
-## Development
-
-```sh
-npm ci
-npm run check
-```
-
-The checks cover formatting, TypeScript compilation and mocked integration tests. See the [implementation brief](IMPLEMENTATION_BRIEF.md) and [contributor guidelines](AGENTS.md).
-
-## Historical replay probe
-
-Use a dedicated SeaPeople test account with tracking idle and no other device tracking during the test. This probe uploads synthetic positions, which can update the map pin under the account’s existing live-sharing settings. It saves two private logbook trips. Supply the test key as `SEAPEOPLE_TEST_API_KEY` and the expected account UUID as `SEAPEOPLE_TEST_USER_ID` in the environment. Choose a new SQLite filename for a new experiment.
-
-```sh
-node --experimental-strip-types scripts/historical-replay.mts ./historical-test.sqlite
-```
-
-In the mobile app, check for two separate trips dated yesterday UTC, starting at 08:00 and 14:00, each lasting two minutes. The first track runs east at latitude 15°, the second at 15.05°. Compare the app’s displayed times in its local timezone. Reuse the same database after interruption to preserve progress. An uncertain start or save pauses replay for review.
 
 ## License
 
