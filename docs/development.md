@@ -26,5 +26,19 @@ In the mobile app, check for two separate trips dated yesterday UTC, starting at
 - Verify two passages recorded offline become distinct, correctly dated trips when replayed. Include a restart during upload and completion through the mobile app. The probe above creates real synthetic trips and requires a dedicated test account; mocked tests do not replace this check.
 - Confirm that one synchronization step per cron tick and the ten-minute default are acceptable for initial users. Do not promise immediate saves or a fixed backlog completion time.
 - Build the npm tarball and inspect its contents. Test installation in a clean Signal K environment with a supported Node version and Signal K Tracks.
-- Finalize the version and changelog, publish the package to npm, and create the matching Git tag and GitHub release. Confirm App Store discovery and installation after publication. Remove the README's pending-publication sentence when the package is available.
+- Finalize the version, publish the package to npm, and push the matching version tag to generate the GitHub release notes from merged PRs. Confirm App Store discovery and installation after publication. Remove the README's pending-publication sentence when the package is available.
 - Check that the settings help and screenshots match the published version. Publishing, merging and deployment require explicit authorization.
+
+## Generated release notes
+
+The changelog is the body of each [GitHub Release](https://github.com/arodus/signalk-sea-people/releases), generated from merged pull requests. Do not add handwritten version entries to `CHANGELOG.md`; it links to those releases.
+
+The `Release notes` workflow runs on a pushed `v` version tag, such as `v0.1.0`. It checks that the tag matches `package.json`, that its commit is included in `main`, and that `npm ci` and `npm run check` succeed. It then uses GitHub's built-in release-note generator, which lists merged PRs since the previous release, contributors, and a comparison link when a previous release exists. The first release does not need a previous tag.
+
+`.github/release.yml` groups the PRs by the existing labels: Features (`feature`), Fixes (`fix`), Documentation (`doc`), Maintenance (`chore`, `test`, `refactor`, `other`), and a catch-all for anything else. The title-label workflow assigns these labels from Conventional Commit PR titles. Write PR titles for users who have not read the conversation.
+
+This follows the [Signal K plugin release convention](https://github.com/SignalK/signalk-server/blob/master/docs/develop/plugins/release.md). GitHub Releases are the source consumed by the Signal K App Store; there is no separate changelog to keep synchronized.
+
+Before pushing a release tag, review the merged PR titles and labels, confirm CI on the intended commit, and obtain release authorization. Pushing the tag creates a public GitHub release. Prerelease versions such as `v0.2.0-beta.1` are marked as prereleases and do not become latest. npm publication is a separate step; this workflow does not publish packages or deploy the plugin. An existing release is not overwritten on a rerun.
+
+For a preview without publishing, use GitHub's **Generate release notes** button while preparing a release, then leave without saving or publishing it. Review the initial release notes carefully: work committed directly rather than through a merged PR is not represented as a PR entry.

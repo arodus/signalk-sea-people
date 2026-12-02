@@ -1,0 +1,21 @@
+# These labels are assigned from Conventional Commit PR titles by title-labels.yml.
+changelog:
+  categories:
+    - title: Features
+      labels:
+        - feature
+    - title: Fixes
+      labels:
+        - fix
+    - title: Documentation
+      labels:
+        - doc
+    - title: Maintenance
+      labels:
+        - chore
+        - test
+        - refactor
+        - other
+    - title: Other changes
+      labels:
+        - "*"
