@@ -1,6 +1,6 @@
 {
   "name": "@arodus/signalk-sea-people",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Record Signal K passages in the SeaPeople logbook",
   "scripts": {
     "check": "npm run format:check && npm run build && npm test",

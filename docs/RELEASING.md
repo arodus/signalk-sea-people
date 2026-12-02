@@ -1,6 +1,6 @@
 # Releasing
 
-Version tags publish `signalk-sea-people` to npm and create a GitHub Release with
+Version tags publish `@arodus/signalk-sea-people` to npm and create a GitHub Release with
 generated notes, the exact npm tarball, and its SHA-256 checksum.
 
 ## One-time setup
@@ -25,7 +25,9 @@ The workflow uses Node 24 and npm 11.6.0, matching Alert Center's pinned npm ver
 ## Prepare and publish
 
 1. Create a `release/...` branch and update the version in `package.json` and
-   `package-lock.json`. Run `npm ci` and `npm run check`.
+   `package-lock.json`. Move the actual changes from `CHANGELOG.md`'s Unreleased
+   section into a section for that version and release date. Run `npm ci` and
+   `npm run check`.
 2. Open a ready-for-review PR and merge after CI passes. Use Conventional Commit
    PR titles so the automatic labels put changes in the right release-note section.
 3. After release authorization, create and push an annotated `vX.Y.Z` tag at the
@@ -48,8 +50,8 @@ versions to `latest` and prereleases such as `0.2.0-beta.1` to `next`.
 Before creating the GitHub Release, it verifies the registry's version, commit,
 and package integrity, allowing time for npm registry propagation. GitHub release
 notes are generated from merged PRs using `.github/release.yml`; `CHANGELOG.md`
-remains a link to those notes. Prereleases are marked as such and do not become
-the latest GitHub release.
+contains the actual changes for each version, including work committed without a
+PR. Prereleases are marked as such and do not become the latest GitHub release.
 
 ## Failed releases
 
