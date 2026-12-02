@@ -2,8 +2,7 @@ name: SignalK Plugin CI
 
 on:
   push:
-    branches:
-      - "**"
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,20 +10,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: signalk-plugin-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test-plugin:
-    uses: SignalK/signalk-server/.github/workflows/plugin-ci.yml@master
+  plugin:
+    uses: SignalK/signalk-server/.github/workflows/plugin-ci.yml@6ad2e98f1c68c89f9d5805425b551e87015b4e8c
     with:
       build-command: npm run build
       test-command: npm test
       format-check-command: npm run format:check
+      node-versions: ${{ github.event_name == 'pull_request' && '["24"]' || '["22","24"]' }}
+      # Unlike Alert Center, this plugin has no separate real-server test suite.
       enable-signalk-integration: true
-
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm audit --package-lock-only --omit=dev --audit-level=moderate

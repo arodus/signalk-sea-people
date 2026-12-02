@@ -33,18 +33,18 @@ In the mobile app, check for two separate trips dated yesterday UTC, starting at
 
 The npm package is `@arodus/signalk-sea-people`; the internal plugin ID and API route prefix remain `signalk-sea-people`. The package sets `publishConfig.access` to `public` for scoped publication.
 
-Version `0.0.0` was published to npm on 2026-12-02. Subsequent releases use the version-tag workflow described in [Releasing](RELEASING.md), including the required publishing setup. Inspect the built tarball locally before requesting release authorization.
+Releases use the version-tag workflow described in [Releasing](RELEASING.md), including the required trusted-publisher setup. Inspect the built tarball locally before requesting release authorization.
 
-## Generated release notes
+## Release notes
 
-Maintain the actual changes in `CHANGELOG.md`, adding entries under Unreleased as work lands. Describe user-visible features, fixes, and relevant maintenance rather than linking to release notes alone. During release preparation, move those entries into a section for the version and release date. Include changes committed directly as well as work merged through pull requests.
+Maintain user-facing changes in `CHANGELOG.md`, adding entries under Unreleased as work lands. During release preparation, move those entries into a section for the version and release date. Include features and fixes regardless of whether they landed through a pull request; omit internal CI and build maintenance.
 
-The `Release` workflow runs on a pushed `v` version tag, such as `v0.1.0`. It runs the reusable Signal K CI and production-dependency audit, checks that the tag matches `package.json` and belongs to `main`, and publishes and verifies the npm package. It then uses GitHub's built-in release-note generator, which lists merged PRs since the previous release, contributors, and a comparison link when a previous release exists. The first release does not need a previous tag.
+The `Release` workflow (`release.yml`) runs on a pushed version tag such as `v0.1.0`. It verifies successful main CI and the production-dependency audit for that exact commit, checks that the tag matches `package.json` and belongs to `main`, and publishes and verifies the npm package through the trusted publisher. GitHub Release notes come from the matching changelog section, not the list of merged PRs.
 
-`.github/release.yml` groups the PRs by the existing labels: Features (`feature`), Fixes (`fix`), Documentation (`doc`), Maintenance (`chore`, `test`, `refactor`, `other`), and a catch-all for anything else. The title-label workflow assigns these labels from Conventional Commit PR titles. Write PR titles for users who have not read the conversation.
+Preview the notes without publishing:
 
-This follows the [Signal K plugin release convention](https://github.com/SignalK/signalk-server/blob/master/docs/develop/plugins/release.md). GitHub Releases are the source consumed by the Signal K App Store; the maintained `CHANGELOG.md` also ships in the npm package.
+```sh
+node scripts/release-notes.mjs v0.1.0
+```
 
-Before pushing a release tag, review the merged PR titles and labels, confirm CI on the intended commit, and obtain release authorization. Pushing the tag triggers npm publication and creates a public GitHub release after the required checks pass. Prerelease versions such as `v0.2.0-beta.1` use npm's `next` tag and do not become the latest GitHub release. The workflow does not deploy the plugin to a Signal K server. Never rerun publication blindly if a later release step fails; follow [the failed-release procedure](RELEASING.md#failed-releases).
-
-For a preview without publishing, use GitHub's **Generate release notes** button while preparing a release, then leave without saving or publishing it. Review the initial release notes carefully: work committed directly rather than through a merged PR is not represented as a PR entry.
+GitHub Releases supply release notes to the Signal K App Store, and `CHANGELOG.md` also ships in the npm package. Before pushing a release tag, confirm CI on the intended commit and obtain release authorization. Pushing the tag triggers npm publication and GitHub Release creation. Prereleases use npm's `next` tag and do not become the latest GitHub release. The workflow does not deploy the plugin to a Signal K server. Follow [the failed-release procedure](RELEASING.md#failed-releases) if publication succeeds but a later step fails.

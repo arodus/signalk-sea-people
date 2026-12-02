@@ -1,7 +1,7 @@
 # Releasing
 
 Version tags publish `@arodus/signalk-sea-people` to npm and create a GitHub Release with
-generated notes, the exact npm tarball, and its SHA-256 checksum.
+the version's changelog entry, the exact npm tarball, and its SHA-256 checksum.
 
 ## One-time setup
 
@@ -9,18 +9,15 @@ The publishing setup follows `signalk-alert-center`:
 
 1. Configure a GitHub environment named `release`, with the desired maintainer
    approval and tag restrictions. Protect `main` and require CI on release PRs.
-2. For the first publication of a new npm package, add a narrowly scoped granular
-   npm token capable of creating the public package as the `NPM_BOOTSTRAP_TOKEN`
-   secret in that environment.
-3. After the first publication, configure the package's npm trusted publisher:
+2. Configure the package's npm trusted publisher:
    GitHub owner `arodus`, repository `signalk-sea-people`, workflow filename
-   **`release-notes.yml`**, environment **`release`**. Allow direct `npm publish`.
-   The workflow display name is Release; its filename remains unchanged.
-4. Delete the bootstrap secret and revoke its token. Later publications use OIDC
-   with `id-token: write`, without a persistent npm publishing token.
+   **`release.yml`**, environment **`release`**. Allow direct `npm publish`.
+   The workflow display name is **Release**. The filename must match exactly.
+3. Publication uses OIDC with `id-token: write`, without a persistent npm
+   publishing token or bootstrap secret.
 
 See [npm's trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/).
-The workflow uses Node 24 and npm 11.6.0, matching Alert Center's pinned npm version.
+The workflow uses Node 22 and npm 11.6.0, matching Alert Center.
 
 ## Prepare and publish
 
@@ -28,19 +25,23 @@ The workflow uses Node 24 and npm 11.6.0, matching Alert Center's pinned npm ver
    `package-lock.json`. Move the actual changes from `CHANGELOG.md`'s Unreleased
    section into a section for that version and release date. Run `npm ci` and
    `npm run check`.
-2. Open a ready-for-review PR and merge after CI passes. Use Conventional Commit
-   PR titles so the automatic labels put changes in the right release-note section.
+2. Open a ready-for-review PR and merge after CI passes. Use a Conventional Commit
+   PR title.
 3. After release authorization, create and push an annotated `vX.Y.Z` tag at the
    merged commit. The tag must match the package version and belong to `main`'s
    history.
 
-The tag starts `.github/workflows/release-notes.yml`. Its `checks` job calls
-`signalk-ci.yml` from the same commit, including the Signal K integration tests,
-platform tests, formatting, build, and production dependency audit. The publishing
-job uses `needs: checks`: it waits for all checks to succeed, and is skipped if any
-fail or are cancelled. Unlike Alert Center's lookup of existing main CI, this runs
-CI on the tagged commit within the release workflow. The standalone CI workflow
-still runs on branch pushes, PRs, and manual dispatch, but not separately on tags.
+The tag starts `.github/workflows/release.yml`. Like Alert Center, its single
+`publish` job verifies the latest main push runs for the exact tagged commit
+before publishing. Both **CI** (`ci.yml`, including the production-dependency
+audit) and **SignalK Plugin CI** (`signalk-ci.yml`) must have succeeded. Pending,
+failed, cancelled, skipped, or missing runs block publication.
+The release does not rerun the matrix.
+
+**SignalK Plugin CI** uses the same pinned shared workflow and Node versions as
+Alert Center: Node 24 on PRs and Node 22/24 on main. SeaPeople retains the shared
+Signal K integration tests because it has no separate real-server suite. Both CI
+workflows run on PRs and main pushes, and superseded PR runs are cancelled.
 
 After checks and any environment approval, the publishing job validates the tag,
 builds a clean checkout, stamps the tarball with the commit as npm `gitHead`, and
@@ -49,9 +50,9 @@ versions to `latest` and prereleases such as `0.2.0-beta.1` to `next`.
 
 Before creating the GitHub Release, it verifies the registry's version, commit,
 and package integrity, allowing time for npm registry propagation. GitHub release
-notes are generated from merged PRs using `.github/release.yml`; `CHANGELOG.md`
-contains the actual changes for each version, including work committed without a
-PR. Prereleases are marked as such and do not become the latest GitHub release.
+notes are extracted from the matching version in `CHANGELOG.md`. Missing or empty
+entries block publication. Keep the changelog focused on user-facing changes.
+Prereleases are marked as such and do not become the latest GitHub release.
 
 ## Failed releases
 
@@ -62,4 +63,4 @@ If publication succeeds but verification or GitHub Release creation fails, do no
 rerun the publishing job blindly: npm versions cannot be published twice. Compare
 the registry's `gitHead` and `dist.integrity` with the tagged commit and preserved
 artifact, then create the GitHub Release using that same tarball, checksum, and
-generated notes. Do not rebuild a replacement artifact or republish the version.
+changelog notes. Do not rebuild a replacement artifact or republish the version.
