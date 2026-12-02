@@ -1,3 +1,4 @@
+import { quietLogger, type Logger } from "./logging.mts";
 import { PassageQueue, type Owner, type Fix } from "./queue.mts";
 import type { ReadTrack } from "./tracks.mts";
 
@@ -15,6 +16,7 @@ export interface Tracking {
 }
 
 type ReplayOptions = {
+  log?: Logger;
   visibility?: Visibility;
   automatic?: boolean;
   now?: () => number;
@@ -44,6 +46,7 @@ export function replayWorker(
   readTrack: ReadTrack,
   options: ReplayOptions = {},
 ) {
+  const log = options.log ?? quietLogger;
   const now = options.now ?? Date.now;
   let running = false;
 
@@ -57,6 +60,7 @@ export function replayWorker(
       if (p.phase === "review") return "review";
       const review = (reason: string) => {
         queue.review(p, reason);
+        log.debug(`Passage ${p.id}: phase=${p.phase} -> review; ${reason}`);
         return "review" as const;
       };
       // A manual discard or confirmed arrival can occur while Tracks or SeaPeople
@@ -77,6 +81,9 @@ export function replayWorker(
       const discard = p.arrival !== null && p.action === "discard";
       if (p.phase === "queued" && discard) {
         queue.discarded(p);
+        log.debug(
+          `Passage ${p.id}: discarded locally before remote tracking started`,
+        );
         return "discarded";
       }
 
@@ -94,12 +101,18 @@ export function replayWorker(
       let fixes: Fix[] = [];
       if (!discard && (p.phase === "queued" || p.phase === "uploading")) {
         const end = through();
+        log.debug(
+          `Passage ${p.id}: reading positions from=${from}, through=${end}`,
+        );
         if (end >= from)
           fixes = queue.legacyBatch(p) ?? (await readTrack(from, end));
         if (!stillCurrent()) return "waiting";
       }
       const remote = await api.status();
       if (!stillCurrent()) return "waiting";
+      log.debug(
+        `Passage ${p.id}: remote status=${remote.status}, heldByThisKey=${remote.heldByThisKey}, sessionMatches=${p.since !== null && remote.trackingSince === p.since}`,
+      );
 
       // The app can end an API-owned trip. "idle" alone cannot establish that
       // an interrupted save created a logbook entry; the API has no trip lookup.
@@ -119,13 +132,19 @@ export function replayWorker(
         (f) => Date.parse(f.t) >= from && Date.parse(f.t) <= end,
       );
       if (p.phase === "queued") {
-        if (remote.status !== "idle") return "occupied";
+        if (remote.status !== "idle") {
+          log.debug(`Passage ${p.id}: waiting for the existing remote session`);
+          return "occupied";
+        }
         if (p.arrival !== null && fixes.length < 2)
           return review(
             "Fewer than two recorded positions are available for this passage.",
           );
         if (!fixes.length) return "waiting";
         queue.transition(p, "starting");
+        log.debug(
+          `Passage ${p.id}: phase=queued -> starting; requesting remote start`,
+        );
         let started;
         try {
           started = await api.start();
@@ -138,6 +157,9 @@ export function replayWorker(
             [400, 401, 403, 405, 409, 429].includes(status)
           ) {
             queue.transition({ ...p, phase: "starting" }, "queued");
+            log.debug(
+              `Passage ${p.id}: start rejected, phase=starting -> queued, HTTP ${status}`,
+            );
             if (errorCode(error) === "tracking_on_other_device")
               return "occupied";
           }
@@ -153,9 +175,15 @@ export function replayWorker(
             starting,
             "SeaPeople started tracking without a usable session timestamp.",
           );
+          log.debug(
+            `Passage ${p.id}: phase=starting -> review; start response has no usable session timestamp`,
+          );
           return "review";
         }
         queue.transition(starting, "uploading", started.trackingSince);
+        log.debug(
+          `Passage ${p.id}: remote start acknowledged, phase=starting -> uploading`,
+        );
         return "started";
       }
       if (
@@ -170,6 +198,9 @@ export function replayWorker(
       // A state producer can report arrival effective before the last upload.
       // That tail already exists remotely. Save it and send no later fixes.
       if (!discard && fixes.length) {
+        log.debug(
+          `Passage ${p.id}: uploading submitted=${fixes.length}, first=${Date.parse(fixes[0].t)}, last=${Date.parse(fixes[fixes.length - 1].t)}`,
+        );
         let result;
         try {
           result = await api.upload(fixes);
@@ -189,6 +220,9 @@ export function replayWorker(
         )
           throw new Error("Invalid upload acknowledgment");
         queue.acknowledge(p, fixes[fixes.length - 1]);
+        log.debug(
+          `Passage ${p.id}: upload acknowledged, submitted=${fixes.length}, accepted=${result.accepted}, cursor=${Date.parse(fixes[fixes.length - 1].t)}`,
+        );
         return "uploaded";
       }
       if (p.arrival === null) return "waiting";
@@ -197,6 +231,9 @@ export function replayWorker(
 
       const phase = discard ? "discarding" : "saving";
       queue.transition(p, phase);
+      log.debug(
+        `Passage ${p.id}: phase=${p.phase} -> ${phase}; requesting ${discard ? "discard" : `save visibility=${options.visibility ?? "private"}`}`,
+      );
       const closing = { ...p, phase } as const;
       try {
         const result = discard
@@ -207,24 +244,39 @@ export function replayWorker(
         options.signal?.throwIfAborted();
         const status = httpStatus(error);
         if (status === 409) {
-          queue.review(
-            closing,
+          const reason =
             errorCode(error) === "not_enough_points"
               ? "SeaPeople retained fewer than two points. The session is still tracking."
-              : "The linked SeaPeople session changed before it could be stopped.",
+              : "The linked SeaPeople session changed before it could be stopped.";
+          queue.review(closing, reason);
+          log.debug(
+            `Passage ${p.id}: phase=${phase} -> review; stop rejected with HTTP 409; ${reason}`,
           );
           return "review";
         }
-        if (status !== undefined && [400, 401, 403, 405, 429].includes(status))
+        if (
+          status !== undefined &&
+          [400, 401, 403, 405, 429].includes(status)
+        ) {
           queue.transition(closing, "uploading");
+          log.debug(
+            `Passage ${p.id}: stop rejected, phase=${phase} -> uploading, HTTP ${status}`,
+          );
+        }
         throw error;
       }
       options.signal?.throwIfAborted();
       if (discard) {
         queue.discarded(closing);
+        log.debug(
+          `Passage ${p.id}: discard acknowledged (remote idle), phase=discarding -> discarded`,
+        );
         return "discarded";
       }
       queue.saved(closing);
+      log.debug(
+        `Passage ${p.id}: save acknowledged (remote idle), visibility=${options.visibility ?? "private"}, phase=saving -> saved; logbook entry not independently verified`,
+      );
       return "saved";
     } finally {
       running = false;

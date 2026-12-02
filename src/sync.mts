@@ -1,3 +1,4 @@
+import { diagnosticError, quietLogger, type Logger } from "./logging.mts";
 import type { Cron } from "croner";
 import {
   seaPeopleClient,
@@ -25,6 +26,7 @@ export function synchronize(
   report: (message: string, error: boolean) => void,
   refreshBinding: () => void,
   request?: typeof fetch,
+  log: Logger = quietLogger,
 ) {
   const { signal } = controller;
   const client = seaPeopleClient(token, {
@@ -37,13 +39,24 @@ export function synchronize(
   let timer: ReturnType<typeof setTimeout>;
   let inFlight: Promise<void> | undefined;
   let failures = 0;
+  let lastOutcome = "";
 
   async function run() {
     let delay = 0;
+    let pending: ReturnType<PassageQueue["next"]>;
     try {
+      pending = queue.next(owner ?? local);
+      log.debug(
+        pending
+          ? `Synchronization: passage=${pending.id}, phase=${pending.phase}, cursor=${pending.cursor ?? "none"}`
+          : "Synchronization: no pending passage",
+      );
       const remaining = queue.retryAt(local.key) - Date.now();
       if (remaining > 0) {
         delay = remaining;
+        log.debug(
+          `Rate-limit cooldown restored: retryAt=${Date.now() + remaining}`,
+        );
         report(
           "SeaPeople rate limited (retry in " +
             Math.ceil(remaining / 1000) +
@@ -53,10 +66,12 @@ export function synchronize(
         return;
       }
       if (!worker) {
+        log.debug("Verifying SeaPeople account and key");
         const verified = await client.me();
         signal.throwIfAborted();
         if (queue.bindOwner(local.key, verified)) refreshBinding();
         owner = verified;
+        log.debug("SeaPeople account and key verified");
         const remote = await client.status();
         signal.throwIfAborted();
         const api = {
@@ -66,8 +81,13 @@ export function synchronize(
               const current = await client.status();
               if (current.status !== "idle")
                 throw new SeaPeopleError(409, "tracking_on_other_device");
-              if (current.visibility !== options.liveVisibility)
+              if (current.visibility !== options.liveVisibility) {
+                log.debug(
+                  `Changing live visibility to ${options.liveVisibility}`,
+                );
                 await client.setVisibility(options.liveVisibility);
+                log.debug("Live visibility change acknowledged");
+              }
             }
             return client.start();
           },
@@ -76,15 +96,32 @@ export function synchronize(
           signal,
           automatic: options.automatic,
           visibility: options.savedVisibility,
+          log,
         });
         if (!queue.next(verified) && remote.status === "tracking") {
+          log.debug(
+            "SeaPeople has an existing tracking session; leaving it intact",
+          );
           report("SeaPeople has an existing tracking session", false);
           return;
         }
       }
+      pending = queue.next(owner ?? local);
       const result = await worker();
       signal.throwIfAborted();
       failures = 0;
+      const outcome = `${pending?.id ?? "none"}:${result}`;
+      if (outcome !== lastOutcome) {
+        if (result === "review")
+          log.error(
+            `Passage ${pending?.id}: synchronization paused for review; see plugin status`,
+          );
+        else
+          log.debug(
+            `Synchronization result: passage=${pending?.id ?? "none"}, result=${result}`,
+          );
+        lastOutcome = outcome;
+      }
       if (result === "review") {
         const passage = queue.next(owner!);
         report(
@@ -115,6 +152,10 @@ export function synchronize(
           Math.min(Number.MAX_SAFE_INTEGER, Date.now() + delay),
         );
       }
+      log.error(
+        `Synchronization failed: passage=${pending?.id ?? "none"}, ${diagnosticError(error)}; retry on schedule after ${Math.ceil(delay / 1000)}s`,
+      );
+      lastOutcome = "failed";
       // Do not echo transport error bodies, server URLs or credentials.
       const message =
         error instanceof Error ? error.message : "Synchronization failed";
@@ -142,8 +183,13 @@ export function synchronize(
     const now = Date.now();
     // Include a tick exactly at the end of a retry cooldown.
     const next = cron.nextRun(new Date(now + Math.max(0, minimumDelay - 1)));
-    if (next) schedule(next.getTime() - now);
-    else report("Synchronization schedule has no future run", true);
+    if (next) {
+      log.debug(`Next synchronization: ${next.toISOString()}`);
+      schedule(next.getTime() - now);
+    } else {
+      log.error("Synchronization schedule has no future run");
+      report("Synchronization schedule has no future run", true);
+    }
   }
   scheduleNext(0);
   return () => {

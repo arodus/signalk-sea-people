@@ -56,6 +56,30 @@ Send `{"passageId": 12}` as JSON for save, discard, or dismiss, using the ID fro
 
 If a save response is lost or the session ends in the mobile app, synchronization pauses for review. SeaPeople reports whether tracking is idle but provides no saved trip ID. Check the logbook and active session before dismissing the local passage. If SeaPeople retained fewer than two positions it cannot save the track and leaves the session open. Dismissal affects only the local queue.
 
+## Diagnostic logging
+
+In Signal K Admin UI, open **Server → Server Log** and enable debug logging for
+`signalk-sea-people`. Enable **Remember debug setting** if you want it retained
+across server restarts. The plugin uses native `app.debug()` and `app.error()`;
+Signal K controls timestamps, filtering and log retention. There is no separate
+plugin log file. Debug events are only available while debug logging is enabled;
+enabling it later cannot reconstruct earlier activity.
+
+Debug output includes startup/shutdown, changes in recording state and passage
+boundaries, passage IDs and phases, upload counts and acknowledged cursors,
+remote session checks, save/discard requests and acknowledgements, visibility,
+and the next scheduled synchronization. Boundary and cursor timestamps are Unix
+milliseconds. API failures and retries, configuration errors and passages needing
+review also use the error log, without requiring debug logging. Repeated recording
+states and review warnings are suppressed until they change or the plugin restarts.
+
+An upload's `accepted` count can be smaller than its submitted count because
+SeaPeople filters or deduplicates points. A save acknowledgement records the API's
+idle response, not independent proof of a logbook entry; check the app if a trip is
+missing. Logs exclude API keys, account/key identifiers, coordinates, request and
+response bodies, and arbitrary external error text. Unknown local failures are
+reported with operation context and omitted error details.
+
 ## Development
 
 ```sh

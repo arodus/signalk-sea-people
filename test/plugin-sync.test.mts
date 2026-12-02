@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,24 +21,32 @@ function fixture(t: TestContext) {
   let listener: ((sample: StateSample) => void) | undefined;
   let sample: StateSample | undefined;
   const errors: string[] = [];
+  const debugLogs: string[] = [];
+  const errorLogs: string[] = [];
   const gps: Fix[] = [];
   const saved: Fix[][] = [];
   const stops: unknown[] = [];
   const uploads: Fix[][] = [];
   let starts = 0;
   let online = true;
+  let loseSaveResponse = false;
+  let trackError: Error | undefined;
+  let apiFailure: { status: number; body: unknown } | undefined;
   let retryAfter: number | undefined;
   const uploadAttempts: number[] = [];
   const requests: string[] = [];
   let trackingSince: string | null = null;
   let current: Fix[] = [];
   const app = {
+    debug: (message: string) => debugLogs.push(message),
+    error: (message: string) => errorLogs.push(message),
     getDataDirPath: () => directory,
     getTrackApi: async () => ({
       async getTracks(query: {
         from: { epochMilliseconds: number };
         to: { epochMilliseconds: number };
       }) {
+        if (trackError) throw trackError;
         const points = gps.filter(
           (f) =>
             Date.parse(f.t) >= query.from.epochMilliseconds &&
@@ -85,7 +94,9 @@ function fixture(t: TestContext) {
   const request: typeof fetch = async (input, init) => {
     const req = new Request(input, init);
     assert.equal(req.headers.get("authorization"), "Bearer " + token);
-    if (!online) throw new TypeError("Mock network offline");
+    if (!online) throw new TypeError("Mock network offline " + token);
+    if (apiFailure)
+      return Response.json(apiFailure.body, { status: apiFailure.status });
     const route = req.method + " " + new URL(req.url).pathname;
     requests.push(route);
     switch (route) {
@@ -148,6 +159,8 @@ function fixture(t: TestContext) {
         }
         current = [];
         trackingSince = null;
+        if (loseSaveResponse)
+          throw new TypeError("Lost save response " + token);
         return Response.json({ status: "idle" });
       }
       default:
@@ -219,8 +232,8 @@ function fixture(t: TestContext) {
   }
   function point() {
     const fix = {
-      lat: 15,
-      lon: -62 + gps.length * 0.01,
+      lat: 15.123456,
+      lon: -62.987654 + gps.length * 0.01,
       t: new Date().toISOString(),
     };
     gps.push(fix);
@@ -256,7 +269,18 @@ function fixture(t: TestContext) {
     limitNextUpload(seconds: number) {
       retryAfter = seconds;
     },
+    loseNextSaveResponse() {
+      loseSaveResponse = true;
+    },
+    failTrackRead(error: Error) {
+      trackError = error;
+    },
+    failApi(status: number, body: unknown) {
+      apiFailure = { status, body };
+    },
     errors,
+    debugLogs,
+    errorLogs,
     finishInApp() {
       assert.ok(trackingSince);
       saved.push(current);
@@ -396,6 +420,15 @@ test("rate limiting survives restart and retries the original positions after Re
   await f.until(() => f.uploads.length > 0);
   assert.ok(f.uploadAttempts[1] - f.uploadAttempts[0] >= 90_000);
   assert.deepEqual(f.uploads.flat(), [first, second]);
+  assert.match(
+    f.errorLogs.join("\n"),
+    /SeaPeople HTTP 429: rate_limited; retry on schedule after 90s/,
+  );
+  assert.match(
+    f.debugLogs.join("\n"),
+    /Rate-limit cooldown restored: retryAt=/,
+  );
+  assert.match(f.debugLogs.join("\n"), /Next synchronization:/);
 });
 
 test("the default sync schedule waits for the next ten-minute boundary", async (t) => {
@@ -412,6 +445,133 @@ test("invalid sync schedules report a configuration error", async (t) => {
   const f = fixture(t);
   f.start({ uploadCron: "invalid" });
   assert.match(f.errors.at(-1) ?? "", /Invalid synchronization schedule/);
+  assert.match(f.errorLogs.at(-1) ?? "", /Invalid synchronization schedule/);
   await f.advance();
   assert.deepEqual(f.requests, []);
+});
+
+test("native logs trace private save and resumed upload without credentials or coordinates", async (t) => {
+  const f = fixture(t);
+  f.start();
+  f.state("sailing");
+  f.point();
+  await f.advance();
+  const second = f.point();
+  await f.until(() => f.uploads.flat().some((p) => p.t === second.t));
+  f.stop();
+  f.start();
+  f.state("moored");
+  await f.until(() => f.saved.length === 1);
+  const log = f.debugLogs.join("\n");
+  assert.match(log, /Plugin starting: mode=automatic, savedVisibility=private/);
+  assert.match(log, /Local passage: .*"id":1.*"departure":.*"arrival":null/);
+  assert.match(log, /Local passage: .*"id":1.*"arrival":\d+/);
+  assert.match(log, /Passage 1: phase=queued -> starting/);
+  assert.match(
+    log,
+    /Passage 1: upload acknowledged, submitted=\d+, accepted=\d+, cursor=\d+/,
+  );
+  assert.match(log, /Synchronization: passage=1, phase=uploading, cursor=\d+/);
+  assert.match(
+    log,
+    /Passage 1: phase=uploading -> saving; requesting save visibility=private/,
+  );
+  assert.match(
+    log,
+    /Passage 1: save acknowledged \(remote idle\), visibility=private.*logbook entry not independently verified/,
+  );
+  assert.match(log, /Plugin stopping; remote session left intact/);
+  assert.deepEqual(f.errorLogs, []);
+  for (const secret of [
+    token,
+    createHash("sha256").update(token).digest("hex"),
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000002",
+    "15.123456",
+    "-62.987654",
+    "Authorization",
+    "Bearer",
+  ]) {
+    assert.ok(!log.includes(secret), "Sensitive value leaked in native logs");
+  }
+});
+
+test("unchanged recording state is not logged on every tick", async (t) => {
+  const f = fixture(t);
+  f.start();
+  await f.advance(5);
+  assert.equal(f.debugLogs.filter((s) => s.startsWith("Recording:")).length, 1);
+  assert.equal(
+    f.debugLogs.filter((s) => s.startsWith("Local passage:")).length,
+    1,
+  );
+  f.state("sailing");
+  await f.advance(5);
+  assert.equal(f.debugLogs.filter((s) => s.startsWith("Recording:")).length, 2);
+  assert.equal(
+    f.debugLogs.filter((s) => s.startsWith("Local passage:")).length,
+    2,
+  );
+});
+
+test("lost save logs the request and retry then review, never a save acknowledgement", async (t) => {
+  const f = fixture(t);
+  f.loseNextSaveResponse();
+  f.start();
+  f.state("sailing");
+  f.point();
+  await f.advance();
+  f.point();
+  f.state("moored");
+  await f.until(() => f.saved.length === 1);
+  await f.until(() => f.errorLogs.some((s) => s.includes("paused for review")));
+  await f.advance(5);
+  assert.equal(
+    f.errorLogs.filter((s) => s.includes("paused for review")).length,
+    1,
+  );
+  assert.match(
+    f.errorLogs.join("\n"),
+    /Synchronization failed: passage=1, SeaPeople: network_error; retry on schedule after 1s/,
+  );
+  assert.match(f.debugLogs.join("\n"), /Unconfirmed saving operation/);
+  assert.ok(!f.debugLogs.some((s) => s.includes("save acknowledged")));
+  assert.equal(f.stops.length, 1);
+  assert.ok(![...f.debugLogs, ...f.errorLogs].join("\n").includes(token));
+});
+
+test("native error logs retain API codes but omit response bodies", async (t) => {
+  const f = fixture(t);
+  f.start();
+  f.failApi(403, {
+    error: "feature_unavailable",
+    message: "private response " + token,
+  });
+  await f.advance();
+  assert.match(
+    f.errorLogs.at(-1) ?? "",
+    /SeaPeople HTTP 403: feature_unavailable/,
+  );
+  f.failApi(500, { error: token, message: "private response " + token });
+  await f.advance();
+  assert.match(f.errorLogs.at(-1) ?? "", /SeaPeople HTTP 500: request_failed/);
+  assert.ok(![...f.debugLogs, ...f.errorLogs].join("\n").includes(token));
+});
+
+test("unknown Tracks failures cannot leak credentials or URLs into native logs", async (t) => {
+  const f = fixture(t);
+  f.start();
+  f.state("sailing");
+  f.failTrackRead(
+    new Error("https://user:password@private-host/?key=" + token),
+  );
+  await f.until(() => f.errorLogs.length > 0);
+  assert.match(
+    f.errorLogs.join("\n"),
+    /passage=1, Unexpected local error \(details omitted\)/,
+  );
+  assert.doesNotMatch(
+    [...f.debugLogs, ...f.errorLogs].join("\n"),
+    /private-host|password|spk_/,
+  );
 });

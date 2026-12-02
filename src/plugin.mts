@@ -1,3 +1,4 @@
+import { diagnosticError, type Logger } from "./logging.mts";
 import { Cron } from "croner";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -16,17 +17,18 @@ import {
 } from "./tracks.mts";
 import { synchronize, type SyncOptions } from "./sync.mts";
 
-type Server = TracksServer & {
-  getDataDirPath(): string;
-  getSelfPath(path: string): StateSample | undefined;
-  streambundle: {
-    getSelfBus(path: string): {
-      onValue(fn: (sample: StateSample) => void): () => void;
+type Server = TracksServer &
+  Logger & {
+    getDataDirPath(): string;
+    getSelfPath(path: string): StateSample | undefined;
+    streambundle: {
+      getSelfBus(path: string): {
+        onValue(fn: (sample: StateSample) => void): () => void;
+      };
     };
+    setPluginStatus(message: string): void;
+    setPluginError(message: string): void;
   };
-  setPluginStatus(message: string): void;
-  setPluginError(message: string): void;
-};
 type Config = Partial<DetectionOptions & Omit<SyncOptions, "automatic">> & {
   uploadCron?: string;
   apiKey?: string;
@@ -86,7 +88,16 @@ export default function plugin(
   let cleanup: (() => void) | undefined;
   let status: (() => unknown) | undefined;
   let command: ((action: Command, id?: number) => number) | undefined;
+  const log: Logger = {
+    debug: (message) => app.debug(message),
+    error: (message) => app.error(message),
+  };
+  function configurationError(message: string) {
+    log.error(message);
+    app.setPluginError(message);
+  }
   function stop() {
+    if (cleanup) log.debug("Plugin stopping; remote session left intact");
     status = undefined;
     command = undefined;
     cleanup?.();
@@ -181,6 +192,7 @@ export default function plugin(
               ),
             });
           } catch (error) {
+            log.error(`Control ${action} failed: ${diagnosticError(error)}`);
             res.status(409).json({ error: errorMessage(error) });
           }
         });
@@ -191,13 +203,13 @@ export default function plugin(
       const token =
         typeof config.apiKey === "string" ? config.apiKey.trim() : "";
       if (!/^spk_\S+$/.test(token))
-        return app.setPluginError("Configure a valid SeaPeople API key");
+        return configurationError("Configure a valid SeaPeople API key");
       const options = { ...defaults };
       for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
         const value = config[key] ?? defaults[key];
         const minimum = key === "stateMaxAgeSeconds" ? 1 : 0;
         if (!Number.isInteger(value) || value < minimum || value > 86400)
-          return app.setPluginError("Invalid setting: " + key);
+          return configurationError("Invalid setting: " + key);
         options[key] = value;
       }
       const mode = config.mode ?? "automatic";
@@ -208,7 +220,7 @@ export default function plugin(
         !["private", "following", "everyone"].includes(savedVisibility) ||
         !["preserve", "live", "hidden"].includes(liveVisibility)
       )
-        return app.setPluginError(
+        return configurationError(
           "Invalid tracking mode or visibility setting",
         );
       const uploadCron = config.uploadCron ?? defaultUploadCron;
@@ -222,13 +234,22 @@ export default function plugin(
         schedule = new Cron(uploadCron.trim(), { paused: true });
         if (!schedule.nextRun()) throw new Error();
       } catch {
-        return app.setPluginError(
+        return configurationError(
           "Invalid synchronization schedule: enter a five- or six-field cron expression",
         );
       }
       const directory = app.getDataDirPath();
-      mkdirSync(directory, { recursive: true });
-      const queue = new PassageQueue(join(directory, "passages.sqlite"));
+      let queue: PassageQueue;
+      try {
+        mkdirSync(directory, { recursive: true });
+        queue = new PassageQueue(join(directory, "passages.sqlite"));
+      } catch (error) {
+        log.error(`Database initialization failed: ${diagnosticError(error)}`);
+        throw error;
+      }
+      log.debug(
+        `Plugin starting: mode=${mode}, savedVisibility=${savedVisibility}, liveVisibility=${liveVisibility}`,
+      );
       const owner = {
         user: "",
         key: createHash("sha256").update(token).digest("hex"),
@@ -257,6 +278,8 @@ export default function plugin(
         let syncError = false;
         let localError = false;
         let lastReport = "";
+        let lastRecording = "";
+        let lastPassage = "";
         const publish = () => {
           const message = [recording, sync].filter(Boolean).join(" · ");
           const isError = syncError || localError;
@@ -271,6 +294,24 @@ export default function plugin(
             mode === "automatic"
               ? detector.tick(Date.now())
               : controls.tick(Date.now());
+          if (recording !== lastRecording) {
+            log.debug(`Recording: ${recording}`);
+            lastRecording = recording;
+          }
+          const p = queue.latest(owner);
+          // Only log boundaries when they change, not every navigation update.
+          const summary = p
+            ? JSON.stringify({
+                id: p.id,
+                departure: p.departure,
+                arrival: p.arrival,
+                action: p.action,
+              })
+            : "none";
+          if (summary !== lastPassage) {
+            log.debug(`Local passage: ${summary}`);
+            lastPassage = summary;
+          }
           localError = false;
           publish();
         };
@@ -288,6 +329,8 @@ export default function plugin(
           try {
             fn();
           } catch (error) {
+            if (!localError)
+              log.error(`Recording failed: ${diagnosticError(error)}`);
             recording = errorMessage(error);
             localError = true;
             publish();
@@ -309,6 +352,7 @@ export default function plugin(
           const now = Date.now();
           if (action === "dismiss") {
             queue.dismissReviewed(owner, id!, new Date(now).toISOString());
+            log.debug(`Passage ${id}: review dismissed locally`);
             refresh();
             return id!;
           }
@@ -316,6 +360,7 @@ export default function plugin(
             action === "start"
               ? controls.start(now)
               : controls.finish(action, now, id);
+          log.debug(`Passage ${result}: control ${action} accepted locally`);
           tick();
           return result;
         };
@@ -342,8 +387,10 @@ export default function plugin(
           },
           refresh,
           dependencies.request,
+          log,
         );
       } catch (error) {
+        log.error(`Plugin startup failed: ${diagnosticError(error)}`);
         stop();
         throw error;
       }
