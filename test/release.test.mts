@@ -41,13 +41,11 @@ test("release tarball identifies its commit and checksum without changing the so
   const { packageFile, checksumFile } = createReleasePackage(directory);
   const archive = readFileSync(join(directory, packageFile));
   const packedManifest = JSON.parse(
-    execFileSync(
-      "tar",
-      ["-xOf", join(directory, packageFile), "package/package.json"],
-      {
-        encoding: "utf8",
-      },
-    ),
+    execFileSync("tar", ["-xOf", packageFile, "package/package.json"], {
+      // GNU tar treats a Windows drive letter in an archive path as a host.
+      cwd: directory,
+      encoding: "utf8",
+    }),
   );
   assert.equal(packedManifest.gitHead, git("rev-parse", "HEAD"));
   assert.equal(packedManifest.version, "0.0.0-test.1");
@@ -87,7 +85,10 @@ test("failed packing restores the original manifest", (t) => {
   writeFileSync(join(directory, "package.json"), manifest);
   // A file cannot be used as the output directory on any supported platform.
   writeFileSync(join(directory, ".npmrc"), "pack-destination=package.json\n");
-  assert.throws(() => createReleasePackage(directory), /ENOTDIR/);
+  assert.throws(
+    () => createReleasePackage(directory),
+    process.platform === "win32" ? /ENOENT/ : /ENOTDIR/,
+  );
   assert.equal(readFileSync(join(directory, "package.json"), "utf8"), manifest);
 });
 
