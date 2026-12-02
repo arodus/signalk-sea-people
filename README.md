@@ -18,7 +18,7 @@ The API key determines whose SeaPeople account receives the trips. Use a key bel
 
 App Store installation becomes available with the first published npm release.
 
-1. In Signal K Admin UI, open **Appstore**, find **Signal K SeaPeople** (`signalk-sea-people`) and install it. Restart Signal K if prompted.
+1. In Signal K Admin UI, open **Appstore**, find **Signal K SeaPeople** (`@arodus/signalk-sea-people`) and install it. Restart Signal K if prompted.
 2. Install and enable **Signal K Tracks**. Confirm that it is recording your vessel's position history, and choose a retention period long enough for offline passages.
 3. Open **Plugin Config → Signal K SeaPeople** and enter your personal SeaPeople API key.
 4. Choose **automatic** tracking and check that `navigation.state` changes correctly between sailing/motoring and anchored/moored. Choose manual or continuous mode if you do not have a navigation state source.

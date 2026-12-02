@@ -29,6 +29,12 @@ In the mobile app, check for two separate trips dated yesterday UTC, starting at
 - Finalize the version, publish the package to npm, and push the matching version tag to generate the GitHub release notes from merged PRs. Confirm App Store discovery and installation after publication. Remove the README's pending-publication sentence when the package is available.
 - Check that the settings help and screenshots match the published version. Publishing, merging and deployment require explicit authorization.
 
+## npm package
+
+The npm package is `@arodus/signalk-sea-people`; the internal plugin ID and API route prefix remain `signalk-sea-people`. The package sets `publishConfig.access` to `public` for scoped publication.
+
+For the initial `0.0.0` publication, sign in with `npm login`, run the local checks above, and inspect `npm publish --dry-run --tag stage`. When publication is authorized, run `npm publish --tag stage`. The `stage` distribution tag is public and does not mark the version as `latest`. Verify it with `npm view @arodus/signalk-sea-people@stage version`.
+
 ## Generated release notes
 
 The changelog is the body of each [GitHub Release](https://github.com/arodus/signalk-sea-people/releases), generated from merged pull requests. Do not add handwritten version entries to `CHANGELOG.md`; it links to those releases.
