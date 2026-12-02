@@ -1,6 +1,6 @@
 # Releasing
 
-Version tags publish `signalk-sea-people` to npm and create a GitHub Release with
+Version tags publish `@arodus/signalk-sea-people` to npm and create a GitHub Release with
 generated notes, the exact npm tarball, and its SHA-256 checksum.
 
 ## One-time setup
@@ -51,8 +51,7 @@ Before creating the GitHub Release, it verifies the registry's version, commit,
 and package integrity, allowing time for npm registry propagation. GitHub release
 notes are generated from merged PRs using `.github/release.yml`; `CHANGELOG.md`
 contains the actual changes for each version, including work committed without a
-PR. Prereleases are marked as such and do not become
-the latest GitHub release.
+PR. Prereleases are marked as such and do not become the latest GitHub release.
 
 ## Failed releases
 
