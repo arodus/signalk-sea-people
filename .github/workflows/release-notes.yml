@@ -1,4 +1,4 @@
-name: Release notes
+name: Release
 
 on:
   push:
@@ -9,14 +9,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-notes-${{ github.ref }}
+  group: package-release
   cancel-in-progress: false
 
 jobs:
+  # Reuse the same checks as branch/PR CI on this exact tagged commit.
+  # A failed or cancelled integration test or audit prevents publication.
+  checks:
+    uses: ./.github/workflows/signalk-ci.yml
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,20 +33,56 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          registry-url: https://registry.npmjs.org
       - name: Validate release tag
         run: |
           node -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) { throw new Error("Tag must match package.json version"); }'
           git merge-base --is-ancestor HEAD origin/main
       - run: npm ci
-      - run: npm run check
+      - name: Install npm with trusted-publishing support
+        run: npm install --global npm@11.6.0
+      - run: npm run build
+      - name: Create release package
+        id: package
+        run: node scripts/create-release-package.mjs
+      - name: Preserve release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.ref_name }}-npm-package
+          path: |
+            ${{ steps.package.outputs.package-file }}
+            ${{ steps.package.outputs.checksum-file }}
+          if-no-files-found: error
+      - name: Select npm distribution tag
+        id: channel
+        run: |
+          version="${GITHUB_REF_NAME%%+*}"
+          if [[ "$version" == *-* ]]; then
+            echo "tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npm
+        env:
+          # First publication only; remove after configuring npm trusted publishing.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+          PACKAGE_FILE: ${{ steps.package.outputs.package-file }}
+          NPM_TAG: ${{ steps.channel.outputs.tag }}
+        run: npm publish "$PACKAGE_FILE" --access public --tag "$NPM_TAG"
+      - name: Verify published package
+        env:
+          PACKAGE_FILE: ${{ steps.package.outputs.package-file }}
+        run: node scripts/verify-published-release.mjs "$PACKAGE_FILE"
       - name: Create GitHub release from merged PRs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PACKAGE_FILE: ${{ steps.package.outputs.package-file }}
+          CHECKSUM_FILE: ${{ steps.package.outputs.checksum-file }}
         run: |
           args=(--verify-tag --generate-notes --title "$GITHUB_REF_NAME")
           version="${GITHUB_REF_NAME%%+*}"
           if [[ "$version" == *-* ]]; then
             args+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" "$PACKAGE_FILE" "$CHECKSUM_FILE" "${args[@]}"
