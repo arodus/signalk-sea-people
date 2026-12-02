@@ -37,13 +37,13 @@ For the initial `0.0.0` publication, sign in with `npm login`, run the local che
 
 ## Generated release notes
 
-The changelog is the body of each [GitHub Release](https://github.com/arodus/signalk-sea-people/releases), generated from merged pull requests. Do not add handwritten version entries to `CHANGELOG.md`; it links to those releases.
+Maintain the actual changes in `CHANGELOG.md`, adding entries under Unreleased as work lands. Describe user-visible features, fixes, and relevant maintenance rather than linking to release notes alone. During release preparation, move those entries into a section for the version and release date. Include changes committed directly as well as work merged through pull requests.
 
 The `Release notes` workflow runs on a pushed `v` version tag, such as `v0.1.0`. It checks that the tag matches `package.json`, that its commit is included in `main`, and that `npm ci` and `npm run check` succeed. It then uses GitHub's built-in release-note generator, which lists merged PRs since the previous release, contributors, and a comparison link when a previous release exists. The first release does not need a previous tag.
 
 `.github/release.yml` groups the PRs by the existing labels: Features (`feature`), Fixes (`fix`), Documentation (`doc`), Maintenance (`chore`, `test`, `refactor`, `other`), and a catch-all for anything else. The title-label workflow assigns these labels from Conventional Commit PR titles. Write PR titles for users who have not read the conversation.
 
-This follows the [Signal K plugin release convention](https://github.com/SignalK/signalk-server/blob/master/docs/develop/plugins/release.md). GitHub Releases are the source consumed by the Signal K App Store; there is no separate changelog to keep synchronized.
+This follows the [Signal K plugin release convention](https://github.com/SignalK/signalk-server/blob/master/docs/develop/plugins/release.md). GitHub Releases are the source consumed by the Signal K App Store; the maintained `CHANGELOG.md` also ships in the npm package.
 
 Before pushing a release tag, review the merged PR titles and labels, confirm CI on the intended commit, and obtain release authorization. Pushing the tag creates a public GitHub release. Prerelease versions such as `v0.2.0-beta.1` are marked as prereleases and do not become latest. npm publication is a separate step; this workflow does not publish packages or deploy the plugin. An existing release is not overwritten on a rerun.
 
