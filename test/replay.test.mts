@@ -330,3 +330,18 @@ test("backdated arrival saves the already-uploaded tail and excludes later fixes
   assert.equal(await step(), "saved");
   assert.deepEqual(f.trips, [[at(0), at(2)]]);
 });
+
+test("logs zero accepted positions separately from the acknowledged upload cursor", async (t) => {
+  const f = fixture(t);
+  f.add(0);
+  const logs: string[] = [];
+  f.api.upload = async () => ({ accepted: 0 });
+  const step = f.worker({ log: { debug: (s) => logs.push(s), error() {} } });
+  assert.equal(await step(), "started");
+  assert.equal(await step(), "uploaded");
+  assert.match(
+    logs.join("\n"),
+    /upload acknowledged, submitted=2, accepted=0, cursor=/,
+  );
+  assert.equal(f.queue.next(owner)?.cursor, Date.parse(at(1)));
+});

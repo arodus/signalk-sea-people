@@ -103,6 +103,8 @@ test("plugin reload preserves the active passage and isolates a changed credenti
         };
       },
     },
+    debug() {},
+    error() {},
     setPluginStatus: (s) => statuses.push(s),
     setPluginError: (s) => assert.fail(s),
   });

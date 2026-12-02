@@ -1,7 +1,5 @@
 # Changelog
 
-## 0.1.0
+See [GitHub Releases](https://github.com/arodus/signalk-sea-people/releases) for the changelog of each published version.
 
-- Track passages automatically from Signal K navigation state or use continuous and manual tracking.
-- Upload timestamped positions from Signal K Tracks and save completed passages privately by default.
-- Resume queued passages after a restart or connection loss. Pause for review when a SeaPeople session changes ownership or a save cannot be confirmed.
+Release notes are generated from merged pull requests, grouped by the labels assigned from their Conventional Commit titles. Individual changes are not maintained manually in this file.
