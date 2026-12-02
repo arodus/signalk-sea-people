@@ -1,6 +1,6 @@
 # Working on Signal K SeaPeople
 
-Use the package name `signalk-sea-people`. Read [the implementation brief](IMPLEMENTATION_BRIEF.md) before changing tracking behavior. Keep the README explicit about which features users can install and use.
+Use the npm package name `@arodus/signalk-sea-people`. Keep the internal plugin ID `signalk-sea-people`. Read [the implementation brief](IMPLEMENTATION_BRIEF.md) before changing tracking behavior. Keep the README explicit about which features users can install and use.
 
 ## Development workflow
 
